@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src https://cdn.jsdelivr.net https://storage.googleapis.com https://api.open-meteo.com">
-<style>[hidden]{display:none!important}</style></head><body>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; worker-src blob:; connect-src https:">
+<style>[hidden]{display:none!important}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
 <title>홀로데스크</title>
 <style>
 :root{color-scheme:dark;--bg:#01080b;--ink:#d9fbff;--line:#6ff6ff;--soft:#a9e6ee}
@@ -13,6 +15,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Apple
 #tint{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,200,220,.10),rgba(0,90,120,.45))}
 .card{position:fixed;left:0;top:0;width:164px;height:108px;box-sizing:border-box;padding:11px 14px;background:linear-gradient(135deg,rgba(40,220,240,.22),rgba(10,90,120,.14));border:1px solid rgba(110,240,255,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 0 22px rgba(0,220,255,.28),inset 0 0 20px rgba(0,220,255,.12)}
 .card.held{border-color:#bffcff;box-shadow:0 0 40px rgba(0,240,255,.65)}
+.focus .card{opacity:.10}
 .card::before,.card::after,.card i::before,.card i::after{content:"";position:absolute;width:15px;height:15px;border:solid var(--line)}
 .card::before{left:-4px;top:-4px;border-width:3px 0 0 3px}.card::after{right:-4px;top:-4px;border-width:3px 3px 0 0}
 .card i::before{left:-4px;bottom:-4px;border-width:0 0 3px 3px}.card i::after{right:-4px;bottom:-4px;border-width:0 3px 3px 0}
@@ -23,20 +26,56 @@ h2{margin:0;font-size:11px;letter-spacing:.2em;color:#7eeaf5;font-weight:500}
 .ring.pinch{background:rgba(120,250,255,.55)}
 #bar{position:fixed;left:0;right:0;bottom:0;z-index:10000;padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
 #status{margin:0;font-size:13px;line-height:1.5;text-shadow:0 0 6px #000}
-#btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-button,label.btn{font:inherit;font-size:15px;color:var(--ink);background:rgba(10,110,135,.65);border:1px solid var(--line);padding:11px 18px;cursor:pointer}
+#btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button,label.btn{font:inherit;font-size:15px;color:var(--ink);background:rgba(10,110,135,.65);border:1px solid var(--line);padding:10px 16px;cursor:pointer}
 button:focus-visible{outline:2px solid #fff}
+button:disabled{opacity:.4}
+#viewer{position:fixed;inset:0;z-index:20}#gl{width:100%;height:100%;display:block}
+#scan{position:fixed;inset:0;z-index:30;pointer-events:none}
+#scanbox{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);border:1px solid rgba(110,240,255,.6);box-shadow:0 0 40px rgba(0,230,255,.35),inset 0 0 40px rgba(0,230,255,.15);overflow:hidden}
+#scanbox::before,#scanbox::after,#scanbox i::before,#scanbox i::after{content:"";position:absolute;width:28px;height:28px;border:solid #bffcff;z-index:2}
+#scanbox::before{left:0;top:0;border-width:4px 0 0 4px}#scanbox::after{right:0;top:0;border-width:4px 4px 0 0}
+#scanbox i::before{left:0;bottom:0;border-width:0 0 4px 4px}#scanbox i::after{right:0;bottom:0;border-width:0 4px 4px 0}
+#shot{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);filter:brightness(.7) sepia(1) hue-rotate(130deg) saturate(2)}
+#laser{position:absolute;left:0;right:0;height:3px;background:#dfffff;box-shadow:0 0 18px 6px #0ef,0 0 60px 20px rgba(0,238,255,.5);animation:sweep 1.3s ease-in-out infinite alternate}
+@keyframes sweep{from{top:0}to{top:calc(100% - 3px)}}
+#scanmsg{position:absolute;left:16px;right:16px;bottom:24%;text-align:center;font-size:17px;line-height:1.4;text-shadow:0 0 10px #0cf;margin:0}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:300}
+#flash.go{animation:flash .45s ease-out}@keyframes flash{from{opacity:.9}to{opacity:0}}
+#preview,#panel{position:fixed;inset:0;z-index:10001;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;box-sizing:border-box;background:rgba(0,12,18,.86);overflow:auto;touch-action:pan-y}
+#preview p,#panel p{margin:0;font-size:14px;line-height:1.5;text-align:center;max-width:340px}
+#checker{padding:8px;border:1px solid var(--line);background:repeating-conic-gradient(#10343d 0 25%,#0a2229 0 50%) 0 0/24px 24px}
+#cutimg{display:block;max-width:70vw;max-height:45vh}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#models{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#models button{padding:4px;width:76px;height:76px;background:#0a2229}#models img{max-width:100%;max-height:100%}
+#key{font:inherit;font-size:16px;color:var(--ink);background:#0a2229;border:1px solid var(--line);padding:10px;width:min(300px,80vw)}
 </style>
 <video id="cam" autoplay muted playsinline hidden></video><img id="photo" alt="" hidden><div id="tint"></div>
+<div id="viewer" hidden><canvas id="gl"></canvas></div>
 <div id="cards">
 <section class="card"><i></i><h2>시계</h2><b id="time">--:--</b><p id="date"></p></section>
 <section class="card"><i></i><h2>날씨</h2><b id="temp">--°</b><p id="sky">켜면 불러와요</p></section>
 <section class="card"><i></i><h2>오늘 일정</h2><b>–</b><p>일정 연결 전</p></section>
 </div>
+<div id="scan" hidden><div id="scanbox"><i></i><canvas id="shot" hidden></canvas><div id="laser" hidden></div></div><p id="scanmsg"></p></div>
+<div id="flash"></div>
+<div id="preview" hidden><div id="checker"><img id="cutimg" alt="오려 낸 물건"></div>
+<p>이 사진 한 장만 Tripo 로 보내요. 카메라 화면은 보내지 않아요. 손이나 방이 보이면 다시 찍어 주세요.</p>
+<div class="row"><button id="send">3D 로 만들기</button><button id="retry">다시 찍기</button></div></div>
+<div id="panel" hidden>
+<div class="row"><button id="bTest">시험 모양 (크레딧 없음)</button><label class="btn">사진을 배경으로<input id="file" type="file" accept="image/*" hidden></label></div>
+<p>저장한 모델 (크레딧 없이 다시 보기)</p><div id="models"></div>
+<p>Tripo 키: 이 폰의 브라우저에만 저장돼요. 공용 폰이면 넣지 마세요.</p>
+<div class="row"><input id="key" type="password" autocomplete="off" placeholder="Tripo 키 붙여 넣기" aria-label="Tripo 키"><button id="keySave">저장</button><button id="keyDel">지우기</button></div>
+<p id="keyNote"></p><button id="panelClose">닫기</button></div>
 <div class="ring" hidden></div><div class="ring" hidden></div>
 <div id="bar"><p id="status">손가락으로 칸을 끌고, 두 손가락으로 벌려 보세요</p>
-<div id="btns"><button id="power">카메라 켜기</button><label class="btn">사진을 배경으로<input id="file" type="file" accept="image/*" hidden></label></div></div>
-<script>
+<div id="btns"><button id="power">카메라 켜기</button><button id="bScan">스캔</button><button id="bMore">더보기</button><button id="bClose" hidden>닫기</button></div></div>
+<script type="module">
+
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 손 모양을 보고 칸을 잡고, 옮기고, 키우는 규칙
 const PINCH_ON = 0.30, PINCH_OFF = 0.46;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -94,9 +133,103 @@ function createDesk(cards) {   // cards: {x, y(중심), w, h, s(크기), z}
     return hands;
   };
 }
+// 스캔: 화면 가운데 창 -> 사진 한 장 -> 손 지우기 -> 물건만 오리기 -> 얼굴 검사
+class ScanError extends Error {}
 
-const $ = s => document.querySelector(s);
+// 화면 가운데 정사각형 창과, 거울 화면 기준으로 맞는 카메라 원본 영역
+function scanGeometry(vw, vh, sw, sh, cy = 0.5) {
+  const side = Math.round(Math.min(sw, sh) * 0.52);
+  const box = { x: (sw - side) / 2, y: sh * cy - side / 2, w: side, h: side };
+  const k = Math.max(sw / vw, sh / vh), ox = (sw - vw * k) / 2, oy = (sh - vh * k) / 2;
+  const x1 = Math.max(0, vw - (box.x + box.w - ox) / k), x2 = Math.min(vw, vw - (box.x - ox) / k);
+  const y1 = Math.max(0, (box.y - oy) / k), y2 = Math.min(vh, (box.y + box.h - oy) / k);
+  return { box, crop: { x: Math.round(x1), y: Math.round(y1), w: Math.round(x2 - x1), h: Math.round(y2 - y1) } };
+}
+
+const canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+
+// 손가락 뼈대를 굵게 칠해 손 자리를 만든다. (손 전체를 감싸면 쥔 물건까지 지워져서 뼈대만)
+function handMask(hands, vw, vh, crop, scale, W, H) {
+  const c = canvas(W, H), g = c.getContext("2d");
+  g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
+  for (const lm of hands) {
+    const P = lm.map(p => ({ x: (p.x * vw - crop.x) * scale, y: (p.y * vh - crop.y) * scale }));
+    g.lineWidth = (Math.hypot(P[0].x - P[9].x, P[0].y - P[9].y) || 1) * 0.30;
+    for (const f of [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20], [5, 9, 13, 17]]) {
+      g.beginPath(); f.forEach((i, k) => k ? g.lineTo(P[i].x, P[i].y) : g.moveTo(P[i].x, P[i].y)); g.stroke();
+    }
+    g.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, k) => k ? g.lineTo(P[i].x, P[i].y) : g.moveTo(P[i].x, P[i].y)); g.closePath(); g.fill();
+  }
+  const d = g.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H);
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] > 20 ? 1 : 0;
+  return m;
+}
+
+function largest(mask, W, H) {
+  const seen = new Uint8Array(mask.length), stack = new Int32Array(mask.length);
+  let best = null;
+  for (let s = 0; s < mask.length; s++) {
+    if (!mask[s] || seen[s]) continue;
+    let n = 0, top = 0; const cells = []; stack[top++] = s; seen[s] = 1;
+    while (top) {
+      const i = stack[--top]; cells.push(i); n++;
+      const x = i % W, y = (i / W) | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1])
+        if (j >= 0 && mask[j] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+    }
+    if (!best || n > best.length) best = cells;
+  }
+  const out = new Uint8Array(mask.length);
+  best?.forEach(i => out[i] = 1);
+  return { mask: out, area: best ? best.length : 0 };
+}
+
+// shot: { full(카메라 한 장 전체 canvas), vw, vh, crop }
+// deps: { detectHands(canvas)->손별 21점, segment(canvas,{x,y})->물건 확률 Float32Array, countFaces(canvas)->숫자 }
+async function processShot(shot, deps) {
+  const { full, vw, vh, crop } = shot;
+  const scale = Math.min(1, 768 / Math.max(crop.w, crop.h));
+  const W = Math.round(crop.w * scale), H = Math.round(crop.h * scale);
+  const cc = canvas(W, H); cc.getContext("2d").drawImage(full, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
+
+  const hand = handMask(deps.detectHands(full), vw, vh, crop, scale, W, H);
+  const seeds = [[.5, .5], [.5, .4], [.5, .6], [.4, .5], [.6, .5], [.4, .4], [.6, .4], [.4, .6], [.6, .6]];
+  const seed = seeds.find(([x, y]) => !hand[Math.floor(y * H) * W + Math.floor(x * W)]);
+  if (!seed) throw new ScanError("손이 창 가운데를 가리고 있어요. 물건이 보이게 들어 주세요.");
+
+  const prob = deps.segment(cc, { x: seed[0], y: seed[1] });
+  if (!prob || prob.length !== W * H) throw new ScanError("물건을 가려내지 못했어요. 다시 해 주세요.");
+  const raw = new Uint8Array(W * H);
+  for (let i = 0; i < raw.length; i++) raw[i] = prob[i] > 0.5 && !hand[i] ? 1 : 0;
+  const { mask, area } = largest(raw, W, H);
+  const frac = area / (W * H);
+  if (frac < 0.02) throw new ScanError("물건을 찾지 못했어요. 창 가운데에 크게 들어 주세요.");
+  if (frac > 0.85) throw new ScanError("물건과 배경이 구분되지 않았어요. 단순한 배경 앞에서 해 주세요.");
+
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) { const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.06);
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+  const src = cc.getContext("2d").getImageData(0, 0, W, H).data;
+  const out = new ImageData(cw, ch);   // 처음엔 전부 투명한 검정
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const i = (y + y0) * W + x + x0;
+    if (!mask[i]) continue;          // 물건이 아닌 칸은 색 정보도 남기지 않는다
+    const o = (y * cw + x) * 4;
+    out.data[o] = src[i * 4]; out.data[o + 1] = src[i * 4 + 1]; out.data[o + 2] = src[i * 4 + 2]; out.data[o + 3] = 255;
+  }
+  const result = canvas(cw, ch); result.getContext("2d").putImageData(out, 0, 0);
+
+  // 얼굴 검사: 회색 바탕에 얹어 본다. 얼굴이 보이면 밖으로 보내지 않는다.
+  const check = canvas(cw, ch), g = check.getContext("2d");
+  g.fillStyle = "#808080"; g.fillRect(0, 0, cw, ch); g.drawImage(result, 0, 0);
+  if (deps.countFaces(check) > 0) throw new ScanError("오려 낸 사진에 얼굴이 보여서 보내지 않았어요.");
+  return result;
+}
+
 const video = $("#cam"), status = $("#status"), power = $("#power"), rings = [...document.querySelectorAll(".ring")];
+const say = t => { status.textContent = t; };
 const spots = [[.27,.17],[.73,.32],[.35,.50]];
 const cards = [...document.querySelectorAll(".card")].map((el,i) => ({el, x:spots[i][0]*innerWidth, y:spots[i][1]*innerHeight, w:164, h:108, s:1, z:1, held:false}));
 const update = createDesk(cards);
@@ -114,24 +247,39 @@ async function weather(){ try{
   $("#sky").textContent="서울 · "+(c===0?"맑음":c<=3?"구름":c<=48?"안개":c<=67?"비":c<=77?"눈":c<=82?"소나기":c<=86?"눈":"천둥번개");
 }catch{ $("#sky").textContent="여기선 못 불러와요"; } }
 
+let on=false, run=0, stream=null, tracker=null, vision=null, fileset=null, seg=null, face=null, deps=null, holo=null, mode="desk", token=0, jobBusy=false, newCount=0;
+const dist2 = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+
+// 보기 모드: 한 손 집고 움직이면 회전, 두 손 벌리면 확대
+let vPrev=[], vTwo=0;
+function viewerHands(input){
+  const out=input.map((h,i)=>({...h,pinch:h.gap<(vPrev[i]?.pinch?PINCH_OFF:PINCH_ON)}));
+  const p=out.filter(h=>h.pinch);
+  if(p.length===2){ const d=dist2(p[0].at,p[1].at); if(vTwo) holo.scaleBy(d/vTwo); vTwo=d; }
+  else { vTwo=0; if(p.length===1){ const prev=vPrev[out.indexOf(p[0])]; if(prev?.pinch) holo.rotateBy(p[0].at.x-prev.at.x,p[0].at.y-prev.at.y); } }
+  holo?.setHeld(p.length>0); vPrev=out; return out;
+}
 function apply(input, showRings){
-  const hands=update(input,innerWidth,innerHeight);
+  const hands = mode==="view" ? viewerHands(input) : update(input,innerWidth,innerHeight);
   rings.forEach((r,i)=>{ const h=hands[i]; r.hidden=!h||!showRings; if(h){ r.style.transform=`translate(${h.tip.x}px,${h.tip.y}px)`; r.classList.toggle("pinch",h.pinch);} });
   draw();
 }
-// 손가락 터치 조작
+// 손가락 터치
 const touches=new Map();
 const feed=()=>apply([...touches.values()].map(p=>({tip:p,at:p,gap:0})),true);
-addEventListener("pointerdown",e=>{ if(on||e.target.closest("#bar")||touches.size>=2) return; touches.set(e.pointerId,{x:e.clientX,y:e.clientY}); feed(); });
+addEventListener("pointerdown",e=>{ if(on||mode!=="desk"||e.target.closest("#bar,#panel,#preview")||touches.size>=2) return; touches.set(e.pointerId,{x:e.clientX,y:e.clientY}); feed(); });
 addEventListener("pointermove",e=>{ if(!touches.has(e.pointerId)) return; touches.set(e.pointerId,{x:e.clientX,y:e.clientY}); feed(); });
 for(const t of ["pointerup","pointercancel"]) addEventListener(t,e=>{ if(touches.delete(e.pointerId)) feed(); });
-$("#file").addEventListener("change",e=>{ const f=e.target.files[0]; if(!f) return; $("#photo").src=URL.createObjectURL(f); $("#photo").hidden=false; });
+let drag=null;   // 보기 모드에서 손가락으로 돌리기
+$("#viewer").addEventListener("pointerdown",e=>{ drag=e; });
+addEventListener("pointerup",()=>{ drag=null; });
+addEventListener("pointermove",e=>{ if(drag&&holo&&mode==="view"){ holo.rotateBy(e.clientX-drag.clientX,e.clientY-drag.clientY); drag=e; } });
+$("#file").addEventListener("change",e=>{ const f=e.target.files[0]; if(!f) return; $("#photo").src=URL.createObjectURL(f); $("#photo").hidden=false; $("#panel").hidden=true; });
 
 // 카메라 + 손 추적
-let on=false, run=0, stream=null, tracker=null;
-function off(msg){ run++; on=false; stream?.getTracks().forEach(t=>t.stop()); stream=null; video.srcObject=null; video.hidden=true; tracker?.close(); tracker=null; apply([],false); power.textContent="카메라 켜기"; status.textContent=msg||"꺼졌어요. 손가락으로는 계속 움직일 수 있어요"; }
+function off(msg){ run++; on=false; closeAll(true); stream?.getTracks().forEach(t=>t.stop()); stream=null; video.srcObject=null; video.hidden=true; tracker?.close(); seg?.close(); face?.close(); tracker=seg=face=deps=null; apply([],false); power.textContent="카메라 켜기"; say(msg||"꺼졌어요. 손가락으로는 계속 움직일 수 있어요"); }
 async function start(){
-  const me=++run; on=true; touches.clear(); apply([],false); power.textContent="끄기"; status.textContent="카메라를 준비하고 있어요";
+  const me=++run; on=true; touches.clear(); apply([],false); power.textContent="끄기"; say("카메라를 준비하고 있어요");
   try{
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
     if(me!==run) return s.getTracks().forEach(t=>t.stop());
@@ -139,18 +287,18 @@ async function start(){
   }catch{ if(me===run) off("여기서는 카메라를 열 수 없어요. 손가락으로 움직여 보세요"); return; }
   weather(); fly();
   try{
-    status.textContent="손 추적을 준비하고 있어요 (처음엔 조금 걸려요)";
+    say("손 추적을 준비하고 있어요 (처음엔 조금 걸려요)");
     const base="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-    const m=await import(base+"/vision_bundle.mjs");
-    const files=await m.FilesetResolver.forVisionTasks(base+"/wasm");
-    const t=await m.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"},runningMode:"VIDEO",numHands:2});
+    vision=await import(base+"/vision_bundle.mjs");
+    fileset=await vision.FilesetResolver.forVisionTasks(base+"/wasm");
+    const t=await vision.HandLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"},runningMode:"VIDEO",numHands:2});
     if(me!==run) return t.close();
     tracker=t;
   }catch(e){ if(me===run) off("손 추적을 불러오지 못했어요: "+e.message); return; }
-  status.textContent="휴대폰을 세워 두고, 엄지·검지를 붙여 칸을 잡으세요";
+  say("휴대폰을 세워 두고, 엄지·검지를 붙여 칸을 잡으세요 · 물건은 '스캔'");
   let last=-1;
   (function frame(){ if(me!==run) return;
-    if(video.currentTime!==last){ last=video.currentTime;
+    if(mode!=="scan" && video.currentTime!==last){ last=video.currentTime;
       apply(tracker.detectForVideo(video,performance.now()).landmarks.map(l=>readHand(l.map(p=>toScreen(p,video.videoWidth,video.videoHeight,innerWidth,innerHeight)))),true); }
     requestAnimationFrame(frame);
   })();
@@ -158,5 +306,167 @@ async function start(){
 power.addEventListener("click",()=>on?off():start());
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&on) off(); });
 addEventListener("pagehide",()=>{ if(on) off(); });
+
+// ---------- 홀로그램 (three.js 는 쓸 때만 불러옴) ----------
+async function makeHolo(){
+  const THREE=await import("three"); const {GLTFLoader}=await import("three/addons/loaders/GLTFLoader.js");
+  const canvasEl=$("#gl"), renderer=new THREE.WebGLRenderer({canvas:canvasEl,alpha:true,antialias:true}); renderer.setClearColor(0x000000,0);
+  const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(40,1,0.1,50); camera.position.set(0,0.3,4.6); camera.lookAt(0,0,0);
+  const pivot=new THREE.Group(); scene.add(pivot);
+  const add2=THREE.AdditiveBlending;
+  const lineMat=new THREE.LineBasicMaterial({color:0x7ffaff,transparent:true,opacity:0.9,blending:add2,depthWrite:false});
+  const wireMat=new THREE.MeshBasicMaterial({color:0x20c8e0,wireframe:true,transparent:true,opacity:0.10,blending:add2,depthWrite:false});
+  const fillMat=new THREE.MeshBasicMaterial({color:0x0a6a80,transparent:true,opacity:0.12,blending:add2,depthWrite:false,side:THREE.DoubleSide});
+  const floor=new THREE.Mesh(new THREE.RingGeometry(1.15,1.2,72),new THREE.MeshBasicMaterial({color:0x7ffaff,transparent:true,opacity:0.7,blending:add2,side:THREE.DoubleSide}));
+  floor.rotation.x=-Math.PI/2; floor.position.y=-1.15; scene.add(floor);
+  let holder=null, scale=1, held=false, raf=0;
+  const resize=()=>{ renderer.setSize(innerWidth,innerHeight,false); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); };
+  addEventListener("resize",resize); resize();
+  function show(root){
+    if(holder) pivot.remove(holder);
+    holder=new THREE.Group(); holder.add(root);
+    const box=new THREE.Box3().setFromObject(root), size=box.getSize(new THREE.Vector3()), c=box.getCenter(new THREE.Vector3());
+    root.position.sub(c); holder.scale.setScalar(2/(Math.max(size.x,size.y,size.z)||1));
+    const meshes=[]; root.traverse(o=>o.isMesh&&meshes.push(o));
+    for(const m of meshes){ m.material=fillMat; m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry,20),lineMat)); m.add(new THREE.Mesh(m.geometry,wireMat)); }
+    pivot.add(holder); pivot.rotation.set(0.2,0,0); scale=1; pivot.scale.setScalar(1);
+  }
+  const loop=t=>{ raf=requestAnimationFrame(loop); if(!held) pivot.rotation.y+=0.006; lineMat.opacity=0.78+0.18*Math.sin(t/400); renderer.render(scene,camera); };
+  return {
+    async loadGlb(buf){ show((await new GLTFLoader().parseAsync(buf,"")).scene); },
+    showTest(){ show(new THREE.Mesh(new THREE.TorusKnotGeometry(0.6,0.2,160,24),fillMat)); },
+    rotateBy(dx,dy){ pivot.rotation.y+=dx*0.012; pivot.rotation.x=Math.max(-1.4,Math.min(1.4,pivot.rotation.x+dy*0.012)); },
+    scaleBy(f){ scale=Math.max(0.4,Math.min(3,scale*f)); pivot.scale.setScalar(scale); },
+    setHeld(v){ held=v; },
+    start(){ if(!raf) raf=requestAnimationFrame(loop); },
+    stop(){ cancelAnimationFrame(raf); raf=0; renderer.clear(); },
+  };
+}
+async function openViewer(glb){
+  if(mode==="scan") return;
+  try{ holo ??= await makeHolo(); if(glb) await holo.loadGlb(glb.slice(0)); else holo.showTest(); }
+  catch(e){ console.error(e); return say("홀로그램 부품을 불러오지 못했어요: "+e.message); }
+  closeAll(true); mode="view"; document.body.classList.add("focus");
+  $("#viewer").hidden=false; $("#bClose").hidden=false; holo.start();
+  say("손가락으로 끌면 돌아가요 · 카메라를 켜면 엄지·검지로 돌리고 두 손으로 키워요");
+}
+function closeAll(keep){
+  token++; mode="desk"; vPrev=[]; vTwo=0; holo?.stop();
+  for(const id of ["#viewer","#scan","#preview","#panel"]) $(id).hidden=true;
+  $("#bClose").hidden=true; document.body.classList.remove("focus");
+  if(!keep) say("손가락으로 칸을 끌고, 두 손가락으로 벌려 보세요");
+}
+$("#bClose").onclick=()=>closeAll();
+
+// ---------- 저장한 모델 (이 폰 안에만) ----------
+const idb=()=>new Promise((ok,no)=>{ const r=indexedDB.open("holodesk",1); r.onupgradeneeded=()=>r.result.createObjectStore("m",{keyPath:"id"}); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); });
+async function mget(id){ try{ const d=await idb(); return await new Promise(ok=>{ const q=d.transaction("m").objectStore("m").get(id); q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null); }); }catch{ return null; } }
+async function mput(v){ try{ const d=await idb(); d.transaction("m","readwrite").objectStore("m").put(v); }catch{} }
+async function mall(){ try{ const d=await idb(); return await new Promise(ok=>{ const q=d.transaction("m").objectStore("m").getAll(); q.onsuccess=()=>ok(q.result.sort((a,b)=>b.t-a.t).slice(0,8)); q.onerror=()=>ok([]); }); }catch{ return []; } }
+const keyGet=()=>{ try{ return localStorage.getItem("hd_tripo")||""; }catch{ return ""; } };
+async function openPanel(){
+  $("#panel").hidden=false; document.body.classList.add("focus");
+  $("#keyNote").textContent=keyGet()?"키가 저장돼 있어요.":"키가 아직 없어요.";
+  const box=$("#models"); const list=await mall();
+  box.replaceChildren(...(list.length?list:[null]).map(m=>{
+    const b=document.createElement("button");
+    if(!m){ b.textContent="저장된 모델 없음"; b.style.width="auto"; b.disabled=true; return b; }
+    const img=document.createElement("img"); img.src=URL.createObjectURL(m.thumb); img.alt="저장한 모델"; b.append(img);
+    b.onclick=()=>openViewer(m.glb); return b;
+  }));
+}
+$("#bMore").onclick=openPanel; $("#panelClose").onclick=()=>closeAll(); $("#bTest").onclick=()=>openViewer(null);
+$("#keySave").onclick=()=>{ const v=$("#key").value.trim(); if(!v) return; try{ localStorage.setItem("hd_tripo",v); $("#keyNote").textContent="저장했어요."; }catch{ $("#keyNote").textContent="이 브라우저는 저장을 막고 있어요."; } $("#key").value=""; };
+$("#keyDel").onclick=()=>{ try{ localStorage.removeItem("hd_tripo"); }catch{} $("#keyNote").textContent="지웠어요."; };
+
+// ---------- 스캔 ----------
+async function getDeps(){
+  if(deps) return deps;
+  try{
+    const gs="https://storage.googleapis.com/mediapipe-models/";
+    seg=await vision.InteractiveSegmenter.createFromOptions(fileset,{baseOptions:{modelAssetPath:gs+"interactive_segmenter/magic_touch/float32/1/magic_touch.tflite"},outputConfidenceMasks:true,outputCategoryMask:false});
+    face=await vision.FaceDetector.createFromOptions(fileset,{baseOptions:{modelAssetPath:gs+"face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"},runningMode:"IMAGE",minDetectionConfidence:0.4});
+  }catch(e){ console.error(e); throw new ScanError("스캔 부품을 불러오지 못했어요. 인터넷을 확인하고 다시 해 주세요. (얼굴 검사가 없으면 스캔을 막아요)"); }
+  deps={
+    detectHands:c=>tracker.detectForVideo(c,performance.now()).landmarks,
+    segment:(c,pt)=>{ let out=null; const take=r=>{ const m=r?.confidenceMasks?.[0]; if(m) out=Float32Array.from(m.getAsFloat32Array()); }; const r=seg.segment(c,{keypoint:pt},take); if(r){ take(r); r.close?.(); } return out; },
+    countFaces:c=>face.detect(c).detections.length,
+  };
+  return deps;
+}
+async function startScan(){
+  if(!tracker||!stream) return say("카메라를 켠 뒤에 스캔할 수 있어요.");
+  if(mode!=="desk"||jobBusy) return say(jobBusy?"3D 를 만드는 중이라 잠시 기다려 주세요.":"지금은 스캔할 수 없어요.");
+  mode="scan"; const me=++token; rings.forEach(r=>r.hidden=true);
+  document.body.classList.add("focus"); $("#bClose").hidden=false;
+  const {box,crop}=scanGeometry(video.videoWidth,video.videoHeight,innerWidth,innerHeight,0.42);
+  Object.assign($("#scanbox").style,{width:box.w+"px",height:box.h+"px"});
+  $("#shot").hidden=true; $("#laser").hidden=true; $("#scan").hidden=false;
+  const live=()=>token===me;
+  try{
+    const d=await getDeps();
+    for(const n of [3,2,1]){ $("#scanmsg").textContent=`물건을 창 가운데에 대 주세요 · ${n}`; await sleep(1000); if(!live()) return; }
+    const full=document.createElement("canvas"); full.width=video.videoWidth; full.height=video.videoHeight; full.getContext("2d").drawImage(video,0,0);
+    $("#flash").classList.remove("go"); void $("#flash").offsetWidth; $("#flash").classList.add("go");
+    const sh=$("#shot"); sh.width=crop.w; sh.height=crop.h; sh.getContext("2d").drawImage(full,crop.x,crop.y,crop.w,crop.h,0,0,crop.w,crop.h);
+    sh.hidden=false; $("#laser").hidden=false; $("#scanmsg").textContent="스캔 중…";
+    const [res]=await Promise.allSettled([processShot({full,vw:video.videoWidth,vh:video.videoHeight,crop},d),sleep(2600)]);
+    if(!live()) return; $("#laser").hidden=true;
+    if(res.status==="rejected") throw res.reason;
+    $("#scan").hidden=true;
+    const png=await new Promise(r=>res.value.toBlob(r,"image/png"));
+    const img=$("#cutimg"); URL.revokeObjectURL(img.src); img.src=URL.createObjectURL(png);
+    $("#preview").hidden=false;
+    $("#send").onclick=()=>{ closeAll(true); makeModel(png); };
+    $("#retry").onclick=()=>{ closeAll(true); startScan(); };
+  }catch(e){
+    if(!live()) return; if(!(e instanceof ScanError)) console.error(e);
+    $("#scanmsg").textContent=e instanceof ScanError?e.message:"스캔에 실패했어요. 다시 해 주세요.";
+    await sleep(2800); if(live()) closeAll();
+  }
+}
+$("#bScan").onclick=startScan;
+
+// ---------- Tripo (이 폰에서 바로 부름. 크레딧이 드는 곳) ----------
+const TB="https://openapi.tripo3d.com/v3";
+async function tcall(path,opts,key){
+  let r; try{ r=await fetch(TB+path,{...opts,headers:{Authorization:"Bearer "+key,...(opts.headers||{})}}); }
+  catch{ throw new Error("Tripo 에 연결하지 못했어요. 인터넷을 확인해 주세요. (계속 안 되면 Tripo 가 브라우저 접속을 막은 것일 수 있어요)"); }
+  if(!r.ok) throw new Error("Tripo 가 거절했어요 (HTTP "+r.status+"). 키와 크레딧을 확인해 주세요.");
+  const j=await r.json(); if(j.code!==0) throw new Error("Tripo 오류: "+(j.message||j.code)); return j.data;
+}
+async function makeModel(png){
+  jobBusy=true;
+  try{
+    const bytes=new Uint8Array(await png.arrayBuffer());
+    const id=[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].slice(0,8).map(b=>b.toString(16).padStart(2,"0")).join("");
+    const saved=await mget(id);
+    if(saved){ say("저장된 모델을 다시 써요 (크레딧 없음)"); return await openViewer(saved.glb); }
+    const key=keyGet();
+    if(!key){ say("Tripo 키가 필요해요. '더보기'에서 넣어 주세요."); return; }
+    if(newCount>=5) return say("이번에 새로 만들 수 있는 수(5개)를 다 썼어요. 페이지를 새로고침하면 다시 시작해요.");
+    newCount++;
+    say("사진을 올리는 중…");
+    const fd=new FormData(); fd.append("file",png,"object.png");
+    const token_=(await tcall("/files",{method:"POST",body:fd},key)).file_token;
+    const task=(await tcall("/generation/image-to-model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({input:token_,model:"v3.1-20260211",texture:false,pbr:false})},key)).task_id;
+    for(let i=0;i<200;i++){
+      await sleep(3000);
+      const d=await tcall("/tasks/"+task,{method:"GET"},key);
+      if(d.status==="success"){
+        const url=d.output?.model_url||""; if(!url.startsWith("https://")) throw new Error("모델 주소를 받지 못했어요.");
+        const glb=await (await fetch(url)).arrayBuffer();
+        if(new TextDecoder().decode(glb.slice(0,4))!=="glTF") throw new Error("받은 파일이 3D 모델이 아니에요.");
+        await mput({id,glb,thumb:png,t:Date.now()});
+        return await openViewer(glb);
+      }
+      if(["failed","cancelled","banned","expired"].includes(d.status)) throw new Error("3D 변환이 끝나지 않았어요 ("+d.status+")");
+      say(`3D 모델을 만드는 중… ${d.progress??0}% (1~3분)`);
+    }
+    throw new Error("시간이 너무 오래 걸려 멈췄어요.");
+  }catch(e){ console.error(e); say(e.message||"3D 를 만들지 못했어요."); }
+  finally{ jobBusy=false; }
+}
+
 </script>
 </body></html>
